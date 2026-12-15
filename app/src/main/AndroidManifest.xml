@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <application android:allowBackup="false" android:label="MoneyTrack" android:icon="@drawable/ic_logo"
+        android:theme="@style/Theme.MoneyTrack">
+        <!-- Aplikasi utama (5 tab) = pengganti lib/main.dart -->
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- DB Smoke Test (Langkah 6) = pengganti lib/main_smoke.dart; muncul sebagai ikon terpisah -->
+        <activity android:name=".SmokeTestActivity" android:exported="true"
+            android:label="MoneyTrack Smoke Test" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
