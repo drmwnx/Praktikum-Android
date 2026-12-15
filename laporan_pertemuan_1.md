@@ -1,7 +1,7 @@
 # Laporan Praktikum MoneyTrack — Pertemuan 1
 
-**Nama:** Novita Andriani
-**NIM:** 2508010742
+**Nama:** Darmawan
+**NIM:** 2410010554
 
 
 ## 1. Screenshot 5 Tab
