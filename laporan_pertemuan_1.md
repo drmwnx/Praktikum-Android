@@ -2,7 +2,7 @@
 
 **Nama:** Novita Andriani
 **NIM:** 2508010742
-**Tanggal:** ______________________
+
 
 ## 1. Screenshot 5 Tab
 
