@@ -1,14 +1,5 @@
 package com.moneytrack.features.transactions.domain
 
-/** Jenis transaksi (Blueprint §10). Konstanta menghindari typo string. */
-object TransactionType {
-    const val INCOME = "income"
-    const val EXPENSE = "expense"
-    const val TRANSFER = "transfer"
-    const val REFUND = "refund"
-    const val ADJUSTMENT = "adjustment"
-}
-
 /**
  * Entity domain minimal untuk kalkulasi saldo.
  *

@@ -24,6 +24,26 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneytrack.features.budgets.data.BudgetWithUsage
+import com.moneytrack.features.budgets.presentation.BudgetDetailScreen
+import com.moneytrack.features.budgets.presentation.BudgetFormScreen
+import com.moneytrack.features.budgets.presentation.BudgetListScreen
+import com.moneytrack.features.budgets.presentation.BudgetViewModel
+import com.moneytrack.features.savings.presentation.SavingsDetailScreen
+import com.moneytrack.features.savings.presentation.SavingsFormScreen
+import com.moneytrack.features.savings.presentation.SavingsListScreen
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +62,9 @@ import com.moneytrack.features.categories.presentation.CategoryFormScreen
 import com.moneytrack.features.categories.presentation.CategoryListScreen
 import com.moneytrack.features.categories.presentation.TagManagementScreen
 import com.moneytrack.features.dashboard.presentation.PlaceholderScreen
+import com.moneytrack.features.transactions.presentation.TransactionDetailScreen
+import com.moneytrack.features.transactions.presentation.TransactionFormScreen
+import com.moneytrack.features.transactions.presentation.TransactionListScreen
 
 /** Konstanta route — hindari hardcode string di banyak tempat. */
 object Routes {
@@ -50,6 +73,24 @@ object Routes {
     const val BUDGET = "budget"
     const val REPORTS = "reports"
     const val PROFILE = "profile"
+
+    // Pertemuan 5: Anggaran & Tabungan
+    const val BUDGET_FORM = "budget_form?id={id}"
+    const val BUDGET_DETAIL = "budget_detail/{id}"
+    const val SAVINGS = "savings"
+    const val SAVINGS_FORM = "savings_form?id={id}"
+    const val SAVINGS_DETAIL = "savings_detail/{id}"
+    fun budgetForm(id: String? = null) = if (id == null) "budget_form" else "budget_form?id=$id"
+    fun budgetDetail(id: String) = "budget_detail/$id"
+    fun savingsForm(id: String? = null) = if (id == null) "savings_form" else "savings_form?id=$id"
+    fun savingsDetail(id: String) = "savings_detail/$id"
+
+    // Pertemuan 4: Transaksi (awalan berbeda dari tab agar tidak bentrok)
+    const val TRANSACTION_NEW = "transaction_new?refundFrom={refundFrom}"
+    const val TRANSACTION_DETAIL = "transaction/{id}"
+    fun transactionNew(refundFrom: String? = null) =
+        if (refundFrom == null) "transaction_new" else "transaction_new?refundFrom=$refundFrom"
+    fun transactionDetail(id: String) = "transaction/$id"
 
     // Pertemuan 3: layar Akun (di luar 5 tab — bottom bar disembunyikan)
     const val ACCOUNTS = "accounts"
@@ -88,6 +129,7 @@ private val tabs = listOf(
  * Perpindahan tab memakai saveState/restoreState, sehingga tiap tab menyimpan
  * posisinya sendiri (setara StatefulShellRoute.indexedStack di versi Flutter).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppShell(
     workspaceId: String = "",
@@ -101,7 +143,19 @@ fun AppShell(
     // Bottom bar hanya tampil di 5 tab utama; layar form/daftar (push) memakai AppBar + tombol kembali.
     val showBottomBar = currentRoute == null || tabs.any { it.route == currentRoute }
 
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    // Badge tab Anggaran: jumlah budget aktif yang sudah ≥ 90%.
+    val warningCount = if (workspaceId.isEmpty()) 0 else {
+        val vm: BudgetViewModel = viewModel()
+        val budgets by remember(workspaceId) { vm.watch(workspaceId) }
+            .collectAsStateWithLifecycle(initialValue = emptyList<BudgetWithUsage>())
+        val now = System.currentTimeMillis()
+        budgets.count { now in it.budget.periodStart..it.budget.periodEnd && it.usage.isWarning }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) NavigationBar(containerColor = cs.surface, tonalElevation = 0.dp) {
@@ -116,7 +170,13 @@ fun AppShell(
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                        icon = {
+                            BadgedBox(badge = {
+                                if (tab.route == Routes.BUDGET && warningCount > 0) Badge { Text("$warningCount") }
+                            }) {
+                                Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null)
+                            }
+                        },
                         label = {
                             Text(
                                 tab.label,
@@ -142,8 +202,106 @@ fun AppShell(
             modifier = Modifier.padding(inner).consumeWindowInsets(inner)
         ) {
             composable(Routes.HOME) { PlaceholderScreen("Home", Icons.Filled.Home, actions) }
-            composable(Routes.TRANSACTIONS) { PlaceholderScreen("Transaksi", Icons.AutoMirrored.Filled.ReceiptLong, actions) }
-            composable(Routes.BUDGET) { PlaceholderScreen("Anggaran", Icons.Filled.PieChart, actions) }
+            composable(Routes.TRANSACTIONS) {
+                TransactionListScreen(
+                    workspaceId = workspaceId,
+                    onNew = { navController.navigate(Routes.transactionNew()) },
+                    onOpen = { id -> navController.navigate(Routes.transactionDetail(id)) },
+                    actions = actions
+                )
+            }
+            composable(
+                Routes.TRANSACTION_NEW,
+                arguments = listOf(navArgument("refundFrom") { type = NavType.StringType; nullable = true })
+            ) { entry ->
+                TransactionFormScreen(
+                    workspaceId,
+                    refundFrom = entry.arguments?.getString("refundFrom"),
+                    onDone = { navController.popBackStack() },
+                    onBudgetWarning = { item ->
+                        // Snackbar milik shell, jadi tetap tampil setelah form ditutup.
+                        scope.launch {
+                            val result = snackbar.showSnackbar(
+                                message = "Budget \"${item.budget.name}\" sudah ${item.usage.percentage.toInt()}%!",
+                                actionLabel = "Lihat",
+                                duration = SnackbarDuration.Long
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                navController.navigate(Routes.budgetDetail(item.budget.id))
+                            }
+                        }
+                    }
+                )
+            }
+            composable(
+                Routes.TRANSACTION_DETAIL,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                TransactionDetailScreen(
+                    workspaceId,
+                    id = entry.arguments?.getString("id").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onRefund = { id -> navController.navigate(Routes.transactionNew(id)) },
+                    onOpen = { id -> navController.navigate(Routes.transactionDetail(id)) }
+                )
+            }
+            composable(Routes.BUDGET) {
+                // Tanpa workspace (mis. UI test shell) cukup tampilkan placeholder.
+                if (workspaceId.isEmpty()) PlaceholderScreen("Anggaran", Icons.Filled.PieChart, actions)
+                else BudgetListScreen(
+                    workspaceId = workspaceId,
+                    onNew = { navController.navigate(Routes.budgetForm()) },
+                    onOpen = { id -> navController.navigate(Routes.budgetDetail(id)) },
+                    onSavings = { navController.navigate(Routes.SAVINGS) },
+                    actions = actions
+                )
+            }
+            composable(
+                Routes.BUDGET_FORM,
+                arguments = listOf(navArgument("id") { type = NavType.StringType; nullable = true })
+            ) { entry ->
+                BudgetFormScreen(workspaceId, entry.arguments?.getString("id"), onDone = { navController.popBackStack() })
+            }
+            composable(
+                Routes.BUDGET_DETAIL,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                BudgetDetailScreen(
+                    workspaceId, id,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Routes.budgetForm(id)) }
+                )
+            }
+            composable(Routes.SAVINGS) {
+                SavingsListScreen(
+                    workspaceId,
+                    onBack = { navController.popBackStack() },
+                    onNew = { navController.navigate(Routes.savingsForm()) },
+                    onOpen = { id -> navController.navigate(Routes.savingsDetail(id)) }
+                )
+            }
+            composable(
+                Routes.SAVINGS_FORM,
+                arguments = listOf(navArgument("id") { type = NavType.StringType; nullable = true })
+            ) { entry ->
+                SavingsFormScreen(
+                    workspaceId, entry.arguments?.getString("id"),
+                    onDone = { navController.popBackStack() },
+                    onArchived = { navController.popBackStack(Routes.SAVINGS, inclusive = false) }
+                )
+            }
+            composable(
+                Routes.SAVINGS_DETAIL,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                SavingsDetailScreen(
+                    workspaceId, id,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Routes.savingsForm(id)) }
+                )
+            }
             composable(Routes.REPORTS) { PlaceholderScreen("Laporan", Icons.Filled.BarChart, actions) }
             composable(Routes.PROFILE) { profileContent { route -> navController.navigate(route) } }
 

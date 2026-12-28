@@ -10,10 +10,19 @@ import com.moneytrack.core.database.tables.Account
 import com.moneytrack.core.database.tables.AccountDao
 import com.moneytrack.core.database.tables.AppProfile
 import com.moneytrack.core.database.tables.AppProfileDao
+import com.moneytrack.core.database.tables.Budget
+import com.moneytrack.core.database.tables.BudgetCategory
+import com.moneytrack.core.database.tables.PlanningDao
+import com.moneytrack.core.database.tables.SavingsContribution
+import com.moneytrack.core.database.tables.SavingsGoal
 import com.moneytrack.core.database.tables.Category
 import com.moneytrack.core.database.tables.CategoryDao
 import com.moneytrack.core.database.tables.Tag
 import com.moneytrack.core.database.tables.TagDao
+import com.moneytrack.core.database.tables.Transaction
+import com.moneytrack.core.database.tables.TransactionAttachment
+import com.moneytrack.core.database.tables.TransactionDao
+import com.moneytrack.core.database.tables.TransactionTagLink
 import com.moneytrack.core.database.tables.Workspace
 import com.moneytrack.core.database.tables.WorkspaceDao
 import com.moneytrack.core.database.tables.WorkspaceMember
@@ -31,9 +40,11 @@ import com.moneytrack.core.database.tables.WorkspaceMemberDao
 @Database(
     entities = [
         AppProfile::class, Workspace::class, WorkspaceMember::class,
-        Account::class, Category::class, Tag::class
+        Account::class, Category::class, Tag::class,
+        Transaction::class, TransactionTagLink::class, TransactionAttachment::class,
+        Budget::class, BudgetCategory::class, SavingsGoal::class, SavingsContribution::class
     ],
-    version = 4,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,6 +54,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun categoryDao(): CategoryDao
     abstract fun tagDao(): TagDao
+    abstract fun transactionDao(): TransactionDao
+    abstract fun planningDao(): PlanningDao
 
     companion object {
         const val NAME = "moneytrack.sqlite"
@@ -109,10 +122,75 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 → v5 (Pertemuan 4): tabel transaksi, link tag, lampiran, dan index. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `transactions` (" +
+                        "`id` TEXT NOT NULL, `workspace_id` TEXT NOT NULL, `account_id` TEXT NOT NULL, " +
+                        "`destination_account_id` TEXT, `category_id` TEXT, " +
+                        "`transaction_type` TEXT NOT NULL, `amount` INTEGER NOT NULL, " +
+                        "`transaction_date` INTEGER NOT NULL, `description` TEXT, " +
+                        "`status` TEXT NOT NULL DEFAULT 'posted', `linked_transaction_id` TEXT, " +
+                        "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                        "`deleted_at` INTEGER, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_tx_workspace_date` ON `transactions` (`workspace_id`, `transaction_date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_tx_account_date` ON `transactions` (`account_id`, `transaction_date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_tx_category` ON `transactions` (`category_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_tx_linked` ON `transactions` (`linked_transaction_id`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `transaction_tag_links` (" +
+                        "`transaction_id` TEXT NOT NULL, `tag_id` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`transaction_id`, `tag_id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `transaction_attachments` (" +
+                        "`id` TEXT NOT NULL, `transaction_id` TEXT NOT NULL, `local_path` TEXT NOT NULL, " +
+                        "`mime_type` TEXT, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+        /** v5 → v6 (Pertemuan 5): anggaran dan target tabungan. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `budgets` (" +
+                        "`id` TEXT NOT NULL, `workspace_id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`period_start` INTEGER NOT NULL, `period_end` INTEGER NOT NULL, " +
+                        "`total_limit` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, " +
+                        "`deleted_at` INTEGER, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_budget_workspace` ON `budgets` (`workspace_id`, `period_start`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `budget_categories` (" +
+                        "`budget_id` TEXT NOT NULL, `category_id` TEXT NOT NULL, " +
+                        "`limit_amount` INTEGER NOT NULL, PRIMARY KEY(`budget_id`, `category_id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_budget_cat_category` ON `budget_categories` (`category_id`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `savings_goals` (" +
+                        "`id` TEXT NOT NULL, `workspace_id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`target_amount` INTEGER NOT NULL, `target_date` INTEGER, " +
+                        "`status` TEXT NOT NULL DEFAULT 'active', `created_at` INTEGER NOT NULL, " +
+                        "`deleted_at` INTEGER, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_goal_workspace_status` ON `savings_goals` (`workspace_id`, `status`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `savings_contributions` (" +
+                        "`id` TEXT NOT NULL, `goal_id` TEXT NOT NULL, `transaction_id` TEXT, " +
+                        "`amount` INTEGER NOT NULL, `contribution_date` INTEGER NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_contrib_goal` ON `savings_contributions` (`goal_id`)")
+            }
+        }
+
         /** Membuka SQLite dari file di direktori privat aplikasi. */
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         // Selalu pastikan foreign_key menyala (juga saat DB sudah ada)

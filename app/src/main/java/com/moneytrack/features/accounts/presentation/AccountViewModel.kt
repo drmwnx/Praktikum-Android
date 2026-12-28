@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.moneytrack.core.database.DatabaseProvider
 import com.moneytrack.core.database.tables.Account
 import com.moneytrack.features.accounts.data.AccountRepository
+import com.moneytrack.features.transactions.data.TransactionRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -19,8 +20,11 @@ import kotlinx.coroutines.launch
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = AccountRepository(DatabaseProvider.get(app))
 
-    /** Stream akun aktif di workspace — UI ter-update otomatis. */
-    fun watchActive(workspaceId: String): Flow<List<Account>> = repo.watchActive(workspaceId)
+    private val transactions = TransactionRepository(DatabaseProvider.get(app))
+
+    /** Stream akun aktif + saldo terkini — UI ter-update otomatis. */
+    fun watchWithBalance(workspaceId: String): Flow<List<AccountWithBalance>> =
+        watchAccountsWithBalance(repo, transactions, workspaceId)
 
     suspend fun find(id: String): Account? = repo.findById(id)
 

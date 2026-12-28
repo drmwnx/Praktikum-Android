@@ -39,6 +39,10 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE workspace_id = :workspaceId AND is_active = 1 ORDER BY name COLLATE NOCASE")
     fun watchActive(workspaceId: String): Flow<List<Account>>
 
+    /** Termasuk yang diarsipkan — untuk menampilkan histori transaksi. */
+    @Query("SELECT * FROM accounts WHERE workspace_id = :workspaceId ORDER BY name COLLATE NOCASE")
+    fun watchAll(workspaceId: String): Flow<List<Account>>
+
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun findById(id: String): Account?
 

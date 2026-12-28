@@ -15,6 +15,8 @@ class AccountRepository(db: AppDatabase) {
     /** Stream reaktif akun aktif — UI otomatis ter-update saat data berubah. */
     fun watchActive(workspaceId: String): Flow<List<Account>> = dao.watchActive(workspaceId)
 
+    fun watchAll(workspaceId: String): Flow<List<Account>> = dao.watchAll(workspaceId)
+
     suspend fun findById(id: String): Account? = dao.findById(id)
 
     suspend fun create(workspaceId: String, name: String, type: String, openingBalance: Long): String {

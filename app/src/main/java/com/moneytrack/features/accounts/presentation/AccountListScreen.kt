@@ -42,10 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneytrack.app.theme.AppRadius
 import com.moneytrack.app.theme.AppSpacing
-import com.moneytrack.core.database.tables.Account
 import com.moneytrack.core.utils.CurrencyFormatter
 import com.moneytrack.features.accounts.domain.AccountType
-import com.moneytrack.features.accounts.domain.BalanceCalculator
 import com.moneytrack.shared.presentation.EmptyState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,9 +55,9 @@ fun AccountListScreen(
     onEdit: (String) -> Unit,
     vm: AccountViewModel = viewModel()
 ) {
-    val flow = remember(workspaceId) { vm.watchActive(workspaceId) }
+    val flow = remember(workspaceId) { vm.watchWithBalance(workspaceId) }
     // null = masih memuat (beda dengan list kosong = belum ada akun)
-    val accounts by flow.collectAsStateWithLifecycle<List<Account>?>(initialValue = null)
+    val accounts by flow.collectAsStateWithLifecycle<List<AccountWithBalance>?>(initialValue = null)
 
     Scaffold(
         topBar = {
@@ -102,13 +100,8 @@ fun AccountListScreen(
 }
 
 @Composable
-private fun AccountList(accounts: List<Account>, onEdit: (String) -> Unit) {
-    // Pertemuan 4: isi `entries` dari transaksi supaya saldo ikut berubah.
-    // Untuk sekarang belum ada transaksi → total = jumlah saldo awal.
-    val total = BalanceCalculator.computeTotal(
-        openingBalances = accounts.associate { it.id to it.openingBalance },
-        entries = emptyList()
-    )
+private fun AccountList(accounts: List<AccountWithBalance>, onEdit: (String) -> Unit) {
+    val total = accounts.sumOf { it.balance }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -124,8 +117,8 @@ private fun AccountList(accounts: List<Account>, onEdit: (String) -> Unit) {
                 modifier = Modifier.padding(top = AppSpacing.md)
             )
         }
-        items(accounts, key = { it.id }) { account ->
-            AccountCard(account, onClick = { onEdit(account.id) })
+        items(accounts, key = { it.account.id }) { item ->
+            AccountCard(item, onClick = { onEdit(item.account.id) })
         }
     }
 }
@@ -156,8 +149,9 @@ private fun TotalBalanceCard(total: Long) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AccountCard(account: Account, onClick: () -> Unit) {
+private fun AccountCard(item: AccountWithBalance, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val account = item.account
     val type = AccountType.fromCode(account.type)
     Card(
         onClick = onClick,
@@ -186,9 +180,10 @@ private fun AccountCard(account: Account, onClick: () -> Unit) {
                 Text(type.label, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
             Text(
-                CurrencyFormatter.format(account.openingBalance),
+                CurrencyFormatter.format(item.balance),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                color = if (item.balance < 0) cs.error else cs.onSurface
             )
         }
     }
