@@ -33,6 +33,7 @@ import com.moneytrack.core.utils.CurrencyFormatter
 import com.moneytrack.features.accounts.domain.AccountType
 import com.moneytrack.features.categories.domain.CategoryColors
 import com.moneytrack.features.categories.domain.CategoryIcons
+import com.moneytrack.features.debts.domain.DebtCategories
 import com.moneytrack.features.transactions.data.TransactionMapper
 import com.moneytrack.features.transactions.domain.*
 import com.moneytrack.shared.presentation.EmptyState
@@ -97,7 +98,10 @@ fun TransactionListScreen(
             contentPadding = PaddingValues(start = AppSpacing.xl, top = AppSpacing.md, end = AppSpacing.xl, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
-            item { SummaryCard(TransactionSummary.from(TransactionMapper.toEntries(list))) }
+            item {
+                val debtIds = categories.filter { it.isSystem && it.name in DebtCategories.all }.map { it.id }.toSet()
+                SummaryCard(TransactionSummary.from(TransactionMapper.toEntries(list.filter { it.categoryId !in debtIds })))
+            }
             if (filter.isActive) {
                 item {
                     InputChip(

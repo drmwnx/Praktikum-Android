@@ -20,6 +20,9 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -115,6 +118,27 @@ fun ProfileScreen(
                 supportingContent = { Text("Kelola label transaksi") },
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                 modifier = Modifier.clickable { onNavigate(Routes.TAGS) }
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Handshake, contentDescription = null) },
+                headlineContent = { Text("Utang & Piutang") },
+                supportingContent = { Text("Catat pinjaman & cicilan") },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                modifier = Modifier.clickable { onNavigate(Routes.DEBTS) }
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Receipt, contentDescription = null) },
+                headlineContent = { Text("Tagihan") },
+                supportingContent = { Text("Jatuh tempo & pengingat") },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                modifier = Modifier.clickable { onNavigate(Routes.BILLS) }
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Repeat, contentDescription = null) },
+                headlineContent = { Text("Transaksi Berulang") },
+                supportingContent = { Text("Gaji, kos, langganan") },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                modifier = Modifier.clickable { onNavigate(Routes.RECURRING) }
             )
             HorizontalDivider()
             ListItem(

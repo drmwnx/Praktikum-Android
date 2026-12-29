@@ -10,6 +10,12 @@ import com.moneytrack.core.database.tables.Account
 import com.moneytrack.core.database.tables.AccountDao
 import com.moneytrack.core.database.tables.AppProfile
 import com.moneytrack.core.database.tables.AppProfileDao
+import com.moneytrack.core.database.tables.Bill
+import com.moneytrack.core.database.tables.Debt
+import com.moneytrack.core.database.tables.DebtPayment
+import com.moneytrack.core.database.tables.ObligationDao
+import com.moneytrack.core.database.tables.Receivable
+import com.moneytrack.core.database.tables.RecurringRule
 import com.moneytrack.core.database.tables.Budget
 import com.moneytrack.core.database.tables.BudgetCategory
 import com.moneytrack.core.database.tables.PlanningDao
@@ -42,9 +48,10 @@ import com.moneytrack.core.database.tables.WorkspaceMemberDao
         AppProfile::class, Workspace::class, WorkspaceMember::class,
         Account::class, Category::class, Tag::class,
         Transaction::class, TransactionTagLink::class, TransactionAttachment::class,
-        Budget::class, BudgetCategory::class, SavingsGoal::class, SavingsContribution::class
+        Budget::class, BudgetCategory::class, SavingsGoal::class, SavingsContribution::class,
+        Debt::class, Receivable::class, DebtPayment::class, Bill::class, RecurringRule::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +63,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun transactionDao(): TransactionDao
     abstract fun planningDao(): PlanningDao
+    abstract fun obligationDao(): ObligationDao
 
     companion object {
         const val NAME = "moneytrack.sqlite"
@@ -187,10 +195,53 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v6 → v7 (Pertemuan 6): utang, piutang, tagihan, transaksi berulang. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("debts", "receivables").forEach { table ->
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `$table` (" +
+                            "`id` TEXT NOT NULL, `workspace_id` TEXT NOT NULL, `party_name` TEXT NOT NULL, " +
+                            "`principal_amount` INTEGER NOT NULL, `due_date` INTEGER, " +
+                            "`status` TEXT NOT NULL DEFAULT 'active', `description` TEXT, " +
+                            "`created_at` INTEGER NOT NULL, `deleted_at` INTEGER, PRIMARY KEY(`id`))"
+                    )
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_debt_workspace_status` ON `debts` (`workspace_id`, `status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_receivable_workspace_status` ON `receivables` (`workspace_id`, `status`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `debt_payments` (" +
+                        "`id` TEXT NOT NULL, `debt_id` TEXT, `receivable_id` TEXT, `amount` INTEGER NOT NULL, " +
+                        "`payment_date` INTEGER NOT NULL, `account_id` TEXT NOT NULL, `transaction_id` TEXT, " +
+                        "`created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_debt_payment_debt` ON `debt_payments` (`debt_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_debt_payment_receivable` ON `debt_payments` (`receivable_id`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bills` (" +
+                        "`id` TEXT NOT NULL, `workspace_id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`amount` INTEGER NOT NULL, `due_date` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL DEFAULT 'unpaid', `paid_transaction_id` TEXT, `notes` TEXT, " +
+                        "`created_at` INTEGER NOT NULL, `deleted_at` INTEGER, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_bill_workspace_due` ON `bills` (`workspace_id`, `due_date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_bill_status` ON `bills` (`status`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recurring_rules` (" +
+                        "`id` TEXT NOT NULL, `workspace_id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`transaction_template` TEXT NOT NULL, `frequency` TEXT NOT NULL, " +
+                        "`start_at` INTEGER NOT NULL, `next_run_at` INTEGER NOT NULL, `end_at` INTEGER, " +
+                        "`is_active` INTEGER NOT NULL DEFAULT 1, `created_at` INTEGER NOT NULL, " +
+                        "`deleted_at` INTEGER, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_recurring_next_run` ON `recurring_rules` (`next_run_at`, `is_active`)")
+            }
+        }
+
         /** Membuka SQLite dari file di direktori privat aplikasi. */
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         // Selalu pastikan foreign_key menyala (juga saat DB sudah ada)

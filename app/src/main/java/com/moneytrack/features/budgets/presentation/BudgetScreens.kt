@@ -33,6 +33,7 @@ import com.moneytrack.features.budgets.data.BudgetWithUsage
 import com.moneytrack.features.budgets.domain.BudgetPeriod
 import com.moneytrack.features.budgets.domain.BudgetUsage
 import com.moneytrack.features.categories.domain.CategoryColors
+import com.moneytrack.features.debts.domain.DebtCategories
 import com.moneytrack.features.categories.domain.CategoryIcons
 import com.moneytrack.features.transactions.presentation.DropdownPicker
 import com.moneytrack.features.transactions.presentation.PickerOption
@@ -182,7 +183,7 @@ fun BudgetFormScreen(workspaceId: String, budgetId: String?, onDone: () -> Unit,
             }
             DropdownPicker(
                 label = "Tambah kategori",
-                options = categories.filter { it.id !in limits }.map {
+                options = categories.filter { it.id !in limits && !(it.isSystem && it.name in DebtCategories.all) }.map {
                     PickerOption(it.id, it.name, CategoryIcons.fromName(it.icon), tint = CategoryColors.fromValue(it.color))
                 },
                 selectedId = null,

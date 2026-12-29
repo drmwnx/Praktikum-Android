@@ -44,6 +44,18 @@ import com.moneytrack.features.savings.presentation.SavingsDetailScreen
 import com.moneytrack.features.savings.presentation.SavingsFormScreen
 import com.moneytrack.features.savings.presentation.SavingsListScreen
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.moneytrack.core.notifications.BillReminders
+import com.moneytrack.features.bills.presentation.BillFormScreen
+import com.moneytrack.features.bills.presentation.BillListScreen
+import com.moneytrack.features.debts.domain.DebtKind
+import com.moneytrack.features.debts.presentation.DebtDetailScreen
+import com.moneytrack.features.debts.presentation.DebtFormScreen
+import com.moneytrack.features.debts.presentation.DebtListScreen
+import com.moneytrack.features.debts.presentation.ObligationViewModel
+import com.moneytrack.features.recurring.presentation.RecurringFormScreen
+import com.moneytrack.features.recurring.presentation.RecurringListScreen
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +85,18 @@ object Routes {
     const val BUDGET = "budget"
     const val REPORTS = "reports"
     const val PROFILE = "profile"
+
+    // Pertemuan 6: Utang, Tagihan, Berulang
+    const val DEBTS = "debts"
+    const val DEBT_NEW = "debt_new/{kind}"
+    const val DEBT_DETAIL = "debt_detail/{kind}/{id}"
+    const val BILLS = "bills"
+    const val BILL_FORM = "bill_form?id={id}"
+    const val RECURRING = "recurring"
+    const val RECURRING_NEW = "recurring_new"
+    fun debtNew(kind: DebtKind) = "debt_new/${kind.name}"
+    fun debtDetail(kind: DebtKind, id: String) = "debt_detail/${kind.name}/$id"
+    fun billForm(id: String? = null) = if (id == null) "bill_form" else "bill_form?id=$id"
 
     // Pertemuan 5: Anggaran & Tabungan
     const val BUDGET_FORM = "budget_form?id={id}"
@@ -152,6 +176,24 @@ fun AppShell(
             .collectAsStateWithLifecycle(initialValue = emptyList<BudgetWithUsage>())
         val now = System.currentTimeMillis()
         budgets.count { now in it.budget.periodStart..it.budget.periodEnd && it.usage.isWarning }
+    }
+
+    if (workspaceId.isNotEmpty()) {
+        val obligations: ObligationViewModel = viewModel()
+        val appContext = LocalContext.current.applicationContext
+        // Catch-up transaksi berulang setiap app dibuka / ganti workspace.
+        LaunchedEffect(workspaceId) {
+            val result = obligations.processDue(workspaceId)
+            val messages = buildList {
+                if (result.created > 0) add("${result.created} transaksi otomatis dibuat dari jadwal berulang.")
+                if (result.failedRules.isNotEmpty()) add("Gagal diproses: ${result.failedRules.joinToString()}. Cek akunnya.")
+            }
+            if (messages.isNotEmpty()) snackbar.showSnackbar(messages.joinToString(" "), duration = SnackbarDuration.Long)
+        }
+        // Jadwal pengingat mengikuti perubahan tagihan.
+        LaunchedEffect(Unit) {
+            obligations.bills.watchAll().collect { BillReminders.sync(appContext, it) }
+        }
     }
 
     Scaffold(
@@ -272,6 +314,55 @@ fun AppShell(
                     onBack = { navController.popBackStack() },
                     onEdit = { navController.navigate(Routes.budgetForm(id)) }
                 )
+            }
+            composable(Routes.DEBTS) {
+                DebtListScreen(
+                    workspaceId,
+                    onBack = { navController.popBackStack() },
+                    onNew = { kind -> navController.navigate(Routes.debtNew(kind)) },
+                    onOpen = { kind, id -> navController.navigate(Routes.debtDetail(kind, id)) }
+                )
+            }
+            composable(Routes.DEBT_NEW, arguments = listOf(navArgument("kind") { type = NavType.StringType })) { entry ->
+                val kind = DebtKind.valueOf(entry.arguments?.getString("kind") ?: DebtKind.DEBT.name)
+                DebtFormScreen(workspaceId, kind, onDone = { navController.popBackStack() })
+            }
+            composable(
+                Routes.DEBT_DETAIL,
+                arguments = listOf(
+                    navArgument("kind") { type = NavType.StringType },
+                    navArgument("id") { type = NavType.StringType }
+                )
+            ) { entry ->
+                val kind = DebtKind.valueOf(entry.arguments?.getString("kind") ?: DebtKind.DEBT.name)
+                DebtDetailScreen(
+                    workspaceId, kind, entry.arguments?.getString("id").orEmpty(),
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(Routes.BILLS) {
+                BillListScreen(
+                    workspaceId,
+                    onBack = { navController.popBackStack() },
+                    onNew = { navController.navigate(Routes.billForm()) },
+                    onEdit = { id -> navController.navigate(Routes.billForm(id)) }
+                )
+            }
+            composable(
+                Routes.BILL_FORM,
+                arguments = listOf(navArgument("id") { type = NavType.StringType; nullable = true })
+            ) { entry ->
+                BillFormScreen(workspaceId, entry.arguments?.getString("id"), onDone = { navController.popBackStack() })
+            }
+            composable(Routes.RECURRING) {
+                RecurringListScreen(
+                    workspaceId,
+                    onBack = { navController.popBackStack() },
+                    onNew = { navController.navigate(Routes.RECURRING_NEW) }
+                )
+            }
+            composable(Routes.RECURRING_NEW) {
+                RecurringFormScreen(workspaceId, onDone = { navController.popBackStack() })
             }
             composable(Routes.SAVINGS) {
                 SavingsListScreen(
