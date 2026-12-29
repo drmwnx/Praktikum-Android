@@ -27,7 +27,8 @@ import com.moneytrack.core.widgets.PrimaryButton
 fun WelcomeScreen(
     profiles: List<AppProfile>,
     onStart: () -> Unit,
-    onSelectProfile: (AppProfile) -> Unit
+    onSelectProfile: (AppProfile) -> Unit,
+    extra: @Composable () -> Unit = {}
 ) {
     var showAbout by remember { mutableStateOf(false) }
     FormScreen {
@@ -55,6 +56,7 @@ fun WelcomeScreen(
                 Text("Masuk sebagai ${profile.displayName}")
             }
         }
+        extra()
         TextButton(onClick = { showAbout = true }) { Text("Tentang aplikasi") }
     }
     if (showAbout) {

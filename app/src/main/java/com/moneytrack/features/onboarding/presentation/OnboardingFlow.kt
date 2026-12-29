@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneytrack.features.backup.presentation.BackupSection
 import com.moneytrack.features.profile.presentation.AuthViewModel
 
 private enum class Step { WELCOME, CREATE_PROFILE, PIN_SETUP }
@@ -26,7 +27,8 @@ fun OnboardingFlow(auth: AuthViewModel) {
         Step.WELCOME -> WelcomeScreen(
             profiles = profiles,
             onStart = { step = Step.CREATE_PROFILE },
-            onSelectProfile = auth::selectProfile
+            onSelectProfile = auth::selectProfile,
+            extra = { BackupSection(showExport = false, onRestored = { auth.logoutAndForget() }) }
         )
         Step.CREATE_PROFILE -> CreateProfileScreen(
             name = name,

@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneytrack.app.router.Routes
 import com.moneytrack.app.theme.AppSpacing
 import com.moneytrack.core.security.BiometricService
+import com.moneytrack.features.backup.presentation.BackupSection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,6 +141,8 @@ fun ProfileScreen(
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                 modifier = Modifier.clickable { onNavigate(Routes.RECURRING) }
             )
+            HorizontalDivider()
+            BackupSection(showExport = true, onRestored = { auth.logoutAndForget() })
             HorizontalDivider()
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.Fingerprint, contentDescription = null) },
